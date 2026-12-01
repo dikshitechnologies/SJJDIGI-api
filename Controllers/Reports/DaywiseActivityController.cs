@@ -30,6 +30,7 @@ namespace CHITSCHEME_SJJDIGI.Controllers.Reports
             public DateTime? FDATE { get; set; }
             public string? FID { get; set; }
             public string? fDigiType { get; set; }
+            public string? DigiTypeName { get; set; }
             public string? fParent { get; set; }
             public string? ParentName { get; set; }
             public decimal? fAmount { get; set; }
@@ -92,48 +93,40 @@ namespace CHITSCHEME_SJJDIGI.Controllers.Reports
 
                 string query = @"
                     SELECT
-                        C.fCode,
-                        C.fAcname,
-                        C.fPhone,
-                        C.FDATE,
-                        C.FID,
-                        C.fDigiType,
-                        C.fParent,
-                        P.fAcname AS ParentName,
-                        C.fAmount,
-                        C.fDue
-                    FROM Party C
+    C.fCode,
+    C.fAcname,
+    C.fPhone,
+    C.FDATE,
+    C.FID,
+    C.fDigiType,
+    P.fAcname AS DigiTypeName,
+    C.fParent,
+    C.fAmount,
+    C.fDue
 
-                    LEFT JOIN Party P
-                        ON P.fCode = RIGHT(C.fParent, 5)
-                        AND P.fAclevel > 0
-                        AND P.fParent LIKE @ParentCode + '%'
+FROM Party C
 
-                    WHERE
-                        C.fAclevel < 0
-                        AND C.fParent LIKE @ParentCode + '%'
+LEFT JOIN Party P
+    ON P.fCode = SUBSTRING(C.fParent, 11, 5)
+    AND P.fAclevel > 0
+    AND P.fParent LIKE @ParentCode + '%'
 
-                        AND C.FDATE >= @FromDate
-                        AND C.FDATE < DATEADD(DAY, 1, @ToDate)
+WHERE
+    C.fAclevel < 0
+    AND C.fParent LIKE @ParentCode + '%'
+    AND C.FDATE >= @FromDate
+    AND C.FDATE < DATEADD(DAY, 1, @ToDate)
 
-                        AND
-                        (
-                            @FilterType = 'ALL'
+    AND
+    (
+        @FilterType = 'ALL'
+        OR (@FilterType = 'DIGI' AND C.fDigiType IN ('DG', 'DS'))
+        OR (@FilterType = 'SCHEME' AND C.fDigiType NOT IN ('DG', 'DS'))
+    )
 
-                            OR
-                            (
-                                @FilterType = 'DIGI'
-                                AND C.fDigiType IN ('DG', 'DS')
-                            )
-
-                            OR
-                            (
-                                @FilterType = 'SCHEME'
-                                AND C.fDigiType NOT IN ('DG', 'DS')
-                            )
-                        )
-
-                    ORDER BY C.FDATE DESC, C.fCode;
+ORDER BY
+    C.FDATE DESC,
+    C.fCode;;
                 ";
 
                 using var command = new SqlCommand(query, connection);
@@ -166,8 +159,8 @@ namespace CHITSCHEME_SJJDIGI.Controllers.Reports
 
                         FID = reader["FID"]?.ToString(),
                         fDigiType = reader["fDigiType"]?.ToString(),
+                        DigiTypeName = reader["DigiTypeName"]?.ToString(),
                         fParent = reader["fParent"]?.ToString(),
-                        ParentName = reader["ParentName"]?.ToString(),
 
                         fAmount = reader["fAmount"] == DBNull.Value
                             ? null
