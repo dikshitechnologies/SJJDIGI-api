@@ -224,6 +224,68 @@ namespace CHITSCHEME.Controllers.SHEME
                 con = new SqlConnection(DBHelper.GetConnection());
                 await con.OpenAsync();
                 transaction = con.BeginTransaction();
+                // ------------------ Validate phone number ------------------
+                if (string.IsNullOrWhiteSpace(customer.phone))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Phone number is required."
+                    });
+                }
+
+                customer.phone = customer.phone.Trim();
+
+                // ------------------ Fetch scheme parent ------------------
+                string parentValue = "";
+
+                using (SqlCommand cmd = new SqlCommand(
+                    "SELECT fParent FROM party WHERE fcode = @fcode;",
+                    con, transaction))
+                {
+                    cmd.Parameters.AddWithValue("@fcode", customer.schemeId);
+
+                    var result = await cmd.ExecuteScalarAsync();
+                    parentValue = result?.ToString() ?? "";
+                }
+
+                if (string.IsNullOrEmpty(parentValue))
+                {
+                    return BadRequest(new
+                    {
+                        message = "Invalid scheme."
+                    });
+                }
+
+                // ------------------ Validate duplicate scheme registration ------------------
+                string duplicateQuery = @"
+    SELECT TOP 1 fid
+    FROM party WITH (UPDLOCK, HOLDLOCK)
+    WHERE fphone = @phone
+      AND fparent LIKE @parent + '%'
+      AND faclevel = -4
+      ;";
+
+                using (SqlCommand cmd = new SqlCommand(
+                    duplicateQuery, con, transaction))
+                {
+                    cmd.Parameters.AddWithValue("@phone", customer.phone);
+                    cmd.Parameters.AddWithValue("@parent", parentValue);
+
+                    var existingCustomerId = await cmd.ExecuteScalarAsync();
+
+                    if (existingCustomerId != null)
+                    {
+                        transaction.Rollback();
+
+                        return Conflict(new
+                        {
+                            message = "This phone number is already registered under this scheme. To create an additional ID, please contact the store.",
+                            customerCode = existingCustomerId.ToString(),
+                            schemeCode = customer.schemeId,
+                            phone = customer.phone
+                        });
+                    }
+                }
 
                 // ------------------ Fetch prefix and length ------------------
                 var (prefix, flen) = GetPrefixAndLength(con, transaction, customer.schemeId);
@@ -247,25 +309,9 @@ namespace CHITSCHEME.Controllers.SHEME
                         nextFcode = numericPart.ToString().PadLeft(maxFcode.Length, '0');
                     }
                 }
-
-                //// ------------------ Fetch scheme details ------------------
-                //string fType = "", fCategory = "", fFlex = "";
-                //using (SqlCommand cmd = new SqlCommand("SELECT fType, fCategory, fFlex FROM party WHERE fcode = @schemeId", con, transaction))
-                //{
-                //    cmd.Parameters.AddWithValue("@schemeId", customer.schemeId);
-                //    using (SqlDataReader reader = await cmd.ExecuteReaderAsync())
-                //    {
-                //        if (await reader.ReadAsync())
-                //        {
-                //            fType = reader["fType"]?.ToString();
-                //            fCategory = reader["fCategory"]?.ToString();
-                //            fFlex = reader["fFlex"]?.ToString();
-                //        }
-                //    }
-                //}
-
+               
                 // ------------------ Fetch parent value for fparent ------------------
-                string parentValue = "";
+              
                 using (SqlCommand cmd = new SqlCommand("SELECT fParent FROM party WHERE fcode = @fcode;", con, transaction))
                 {
                     cmd.Parameters.AddWithValue("@fcode", customer.schemeId);

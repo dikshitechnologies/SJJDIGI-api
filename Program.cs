@@ -108,7 +108,7 @@ app.UseSwaggerUI(c =>
 
     if (env == Environments.Production)
     {
-        c.SwaggerEndpoint("/sjjdigi/swagger/v1/swagger.json", "sjjdigi v1");
+        c.SwaggerEndpoint("/DIGISJJDEMO/swagger/v1/swagger.json", "sjjdigi v1");
     }
     else
     {
